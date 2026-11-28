@@ -36,7 +36,9 @@
 
 namespace {
 
-constexpr const char* VERSION = "0.1.0";
+// From project() in CMakeLists.txt, so the binary, the archives and the
+// installer cannot disagree about which version they are.
+constexpr const char* VERSION = NSMBTOOL_VERSION;
 
 void printUsage()
 {

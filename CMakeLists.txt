@@ -4,7 +4,26 @@ project(nsmbtool VERSION 0.1.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
+# Normalise install() destinations, so the portable layout's "." is taken as
+# the prefix itself.
+if (POLICY CMP0177)
+	cmake_policy(SET CMP0177 NEW)
+endif()
+
 option(NSMBTOOL_BUILD_TESTS "Build unit tests" OFF)
+
+# Windows releases are one flat directory: the exe with its schemas and docs
+# beside it, which is what both the zip and the installer ship. Everywhere else
+# follows the GNU layout, with the data files under share/nsmbtool.
+option(NSMBTOOL_PORTABLE_LAYOUT "Install everything into one flat directory" ${WIN32})
+
+if (NSMBTOOL_PORTABLE_LAYOUT)
+	set(NSMBTOOL_INSTALL_BINDIR ".")
+	set(NSMBTOOL_INSTALL_DATADIR ".")
+else()
+	set(NSMBTOOL_INSTALL_BINDIR "${CMAKE_INSTALL_BINDIR}")
+	set(NSMBTOOL_INSTALL_DATADIR "${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}")
+endif()
 
 # yaml-cpp is the only library. It reads nsmbref.lock, and it is what will read
 # NCPatcher's dumps when the generators land -- JSON is a subset of YAML 1.2, so
@@ -27,6 +46,8 @@ if (NOT yaml-cpp_FOUND)
 	set(YAML_CPP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 	set(YAML_CPP_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 	set(YAML_CPP_FORMAT_SOURCE OFF CACHE BOOL "" FORCE)
+	# Linked statically; its headers and library are not part of what ships.
+	set(YAML_CPP_INSTALL OFF CACHE BOOL "" FORCE)
 	FetchContent_Declare(yaml-cpp
 		GIT_REPOSITORY "https://github.com/jbeder/yaml-cpp.git"
 		GIT_TAG 0.8.0
@@ -77,6 +98,7 @@ add_executable(nsmbtool ${SOURCES})
 target_compile_features(nsmbtool PRIVATE cxx_std_20)
 set_target_properties(nsmbtool PROPERTIES CXX_EXTENSIONS OFF)
 target_link_libraries(nsmbtool PRIVATE ${YAML_CPP_TARGET})
+target_compile_definitions(nsmbtool PRIVATE NSMBTOOL_VERSION="${PROJECT_VERSION}")
 
 if (WIN32)
 	# CommandLineToArgvW, which is how the arguments are recovered as UTF-16
@@ -90,7 +112,66 @@ else()
 	target_compile_options(nsmbtool PRIVATE -Wall -Wextra)
 endif()
 
-install(TARGETS nsmbtool RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(TARGETS nsmbtool RUNTIME DESTINATION "${NSMBTOOL_INSTALL_BINDIR}")
+install(FILES
+	"${PROJECT_SOURCE_DIR}/schema/leveldata.schema.json"
+	"${PROJECT_SOURCE_DIR}/schema/stageobjects.schema.json"
+	"${PROJECT_SOURCE_DIR}/LICENSE.txt"
+	"${PROJECT_SOURCE_DIR}/README.md"
+	DESTINATION "${NSMBTOOL_INSTALL_DATADIR}")
+install(DIRECTORY "${PROJECT_SOURCE_DIR}/docs/"
+	DESTINATION "${NSMBTOOL_INSTALL_DATADIR}/docs"
+	FILES_MATCHING PATTERN "*.md")
+
+# Packaging =================================================================
+
+set(CPACK_PACKAGE_NAME "${PROJECT_NAME}")
+set(CPACK_PACKAGE_VENDOR "TheGameratorT")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "NSMB-specific companion to NCPatcher")
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/TheGameratorT/nsmbtool")
+set(CPACK_RESOURCE_FILE_LICENSE "${PROJECT_SOURCE_DIR}/LICENSE.txt")
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "${PROJECT_NAME}")
+set(CPACK_STRIP_FILES ON)
+set(CPACK_ARCHIVE_COMPONENT_INSTALL OFF)
+set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
+
+set(CPACK_DEBIAN_PACKAGE_MAINTAINER "TheGameratorT")
+set(CPACK_DEBIAN_PACKAGE_SECTION "devel")
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+# Every `reference` command runs it.
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "git")
+set(CPACK_RPM_PACKAGE_LICENSE "GPL-3.0")
+set(CPACK_RPM_PACKAGE_GROUP "Development/Tools")
+set(CPACK_RPM_PACKAGE_REQUIRES "git")
+
+if (WIN32)
+	set(CPACK_GENERATOR "ZIP")
+else()
+	set(CPACK_GENERATOR "TGZ")
+endif()
+
+include(CPack)
+
+# The Windows installer is built from a portable install staged in the build
+# dir, so it ships exactly what the release zip does.
+if (WIN32 AND NSMBTOOL_PORTABLE_LAYOUT)
+	set(NSMBTOOL_INSTALLER_STAGE "${CMAKE_BINARY_DIR}/installer-stage")
+	add_custom_target(installer
+		COMMAND ${CMAKE_COMMAND} -E rm -rf "${NSMBTOOL_INSTALLER_STAGE}"
+		COMMAND ${CMAKE_COMMAND} --install "${CMAKE_BINARY_DIR}"
+			--config $<CONFIG> --prefix "${NSMBTOOL_INSTALLER_STAGE}"
+		COMMAND ${CMAKE_COMMAND}
+			-DBINARY_DIR=${CMAKE_BINARY_DIR}
+			-DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+			-DSTAGE_DIR=${NSMBTOOL_INSTALLER_STAGE}
+			-DAPP_VERSION=${PROJECT_VERSION}
+			-P "${PROJECT_SOURCE_DIR}/installer/build_installer.cmake"
+		DEPENDS nsmbtool
+		COMMENT "Building Windows installer with NSIS"
+		VERBATIM)
+endif()
+
+# Tests =====================================================================
 
 if (NSMBTOOL_BUILD_TESTS)
 	enable_testing()

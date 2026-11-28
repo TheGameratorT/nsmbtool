@@ -405,6 +405,19 @@ They use a scratch repository on disk rather than a mock. A mocked git would onl
 arguments were spelled the way the mock expected, and every failure this code actually has is in
 what git does.
 
+## Installing
+
+Every release carries a Windows installer (`nsmbtool-<version>-setup.exe`) and portable archives for
+Windows, Linux and macOS. The installer puts nsmbtool in `Program Files`, adds it to `PATH`, and
+registers an uninstaller. It does not install git, which every `reference` command needs. If no
+git is on `PATH`, it says so.
+
+Building it yourself needs [NSIS](https://nsis.sourceforge.io/):
+
+```sh
+cmake -B build && cmake --build build --config Release --target installer
+```
+
 ## License
 
 nsmbtool is free software, released under the GNU General Public License version 3. The full text
