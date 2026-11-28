@@ -404,3 +404,8 @@ cmake -S . -B build -DNSMBTOOL_BUILD_TESTS=ON && cmake --build build && ctest --
 They use a scratch repository on disk rather than a mock. A mocked git would only confirm that the
 arguments were spelled the way the mock expected, and every failure this code actually has is in
 what git does.
+
+## License
+
+nsmbtool is free software, released under the GNU General Public License version 3. The full text
+is in [LICENSE.txt](LICENSE.txt).
