@@ -23,7 +23,7 @@ nsmbtool xdelta --source <rom> --target <rom> --out <file>
 ## Why a lock file
 
 The reference is a real build input. It carries `include/`, `symbols9.c`, `symbols7.c` and the
-`overlays9.yaml` overlay catalog, so which revision you build against changes what comes out.
+`regions9.yaml` region catalog, so which revision you build against changes what comes out.
 
 The way that revision has been chosen until now is an environment variable:
 
